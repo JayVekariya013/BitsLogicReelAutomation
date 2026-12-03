@@ -1,63 +1,88 @@
 {
- "channel": "Bitsnlogic",
- "myChannel": "@AmanKumar-kz1rn",
- "niche": "hidden reasons behind everyday technology, explained simply for non-programmers",
- "audience": "curious people 16-35 who use tech daily but are not engineers",
+  "channel": "Karan Arjun",
+  "myChannel": "@KaranArjunStories",
+  "niche": "lesser-known stories from the Mahabharat, Ramayan, Puranas and Indian itihaas, told in simple spoken Hinglish. Narration is written in Devanagari (English words too) for the voice; titles and captions are in Roman Hinglish. Every story names its source and clearly says whether it comes from the original text or from folk tradition. Always respectful: never mock deities, compare religions, invent facts or use curse/hidden-secret clickbait about real temples",
+  "audience": "Hindi and Hinglish speaking Indians aged 16-35 who enjoy mythology and history stories but have not read the original texts",
 
- "research": {
-  "mode": "browser",
-  "_mode": "browser = Claude opens YouTube in Chrome and reads the pages (no key). api = YouTube Data API (needs YT_API_KEY).",
-  "showBrowser": false,
-  "_showBrowser": "true = you see the Chrome window while it researches",
-  "_note": "Channels to always check. Leave empty and the agent discovers channels from the searches (saved in data/discovered-channels.json).",
-  "channels": [],
-  "searches": ["why does technology work this way", "hidden reason everyday tech", "how does it actually work tech", "tech facts nobody tells you", "computer myth busted"],
-  "maxDiscover": 4,
-  "maxPages": 14,
-  "lastN": 30,
-  "shortsOnly": true,
-  "maxSeconds": 180,
-  "outlierMultiple": 3
- },
+  "research": {
+    "mode": "browser",
+    "_mode": "browser = Claude opens YouTube in Chrome and reads the pages (no key). api = YouTube Data API (needs YT_API_KEY).",
+    "showBrowser": false,
+    "_showBrowser": "true = you see the Chrome window while it researches",
+    "_note": "Channels to always check. Leave empty and the agent discovers channels from the searches (saved in data/discovered-channels.json).",
+    "channels": [],
+    "searches": [
+      "mahabharat ki ankahi kahani",
+      "karn aur arjun ki kahani",
+      "ramayan ki ansuni kahani",
+      "पौराणिक कथा",
+      "bharat ka itihaas shorts"
+    ],
+    "_searchesToRotate": "Swap these in every few runs: mahabharat ke rahasya, shiv puran katha shorts, hanuman ji ki kahani, barbarik ki kahani, ashwatthama zinda hai, chanakya ki kahani, vikramaditya ki kahani",
+    "maxDiscover": 4,
+    "maxPages": 14,
+    "lastN": 30,
+    "shortsOnly": true,
+    "maxSeconds": 180,
+    "outlierMultiple": 3
+  },
 
- "script": { "targetSeconds": 55, "minWords": 170, "maxWords": 210, "maxRewrites": 2 },
+  "script": { "targetSeconds": 55, "minWords": 125, "maxWords": 155, "maxRewrites": 3 },
+  "_script": "Word limits are a starting estimate for Hindi. Time 5 test voiceovers and adjust until they land near 55 seconds.",
 
- "styles": [
-  { "name": "box-world", "flags": {} },
-  { "name": "box-world neon", "flags": { "neon": true } },
-  { "name": "box-world chapters", "flags": { "progress": true, "chapters": true } }
- ],
+  "styles": [
+    {
+      "name": "Layered Paper Cut",
+      "look": "papercut",
+      "when": "warm, gentle, emotional stories: compassion, daan and dharma, family, mothers and children, animals and birds, village or ashram life, a moral that touches the heart",
+      "flags": { "progress": true }
+    },
+    {
+      "name": "Leather Shadow Puppet",
+      "look": "puppet",
+      "when": "dramatic, tense or dark stories: war and duels, weapons, demons, curses, revenge, deception, death, night, suspense, a confrontation that drives the whole video",
+      "flags": { "progress": true }
+    },
+    {
+      "name": "Pattachitra Scroll",
+      "look": "pattachitra",
+      "when": "sacred, grand or explanatory stories: gods and avatars (especially Krishna, Jagannath, Vishnu), temples, origins of a custom or festival, boons, royal courts and rituals, 'the granth actually says this' explanations told in parts",
+      "flags": { "progress": true, "chapters": true }
+    }
+  ],
+  "_styles": "The style agent picks one of these per video from the topic, hook and script (never the same look three times running). 'when' is what it reads, so edit that text to steer it. 'look' must be papercut, puppet or pattachitra (tech-shorts/src/story, guide: tech-shorts/STORY-LOOKS.txt).",
 
- "video": {
-  "project": "../tech-shorts",
-  "voice": "af_heart",
-  "maxFixRounds": 2
- },
+  "video": {
+    "project": "../tech-shorts",
+    "voice": "hm_omega",
+    "maxFixRounds": 2
+  },
+  "_video": "project is the existing folder path, so it is unchanged. hm_omega is a Kokoro Hindi male voice; also audition hm_psi, hf_alpha and hf_beta.",
 
- "publish": {
-  "platforms": ["youtube"],
-  "postTime": "00:00",
-  "notBefore": "2026-12-12",
-  "_notBefore": "First day the agent may schedule (e08-e20 already fill the calendar up to 11 Dec). Each new video takes the next free day.",
-  "_postTime": "Local time the video goes public. The reel uses 19:00 (when followers are most active). You chose 12:00 AM before.",
-  "madeForKids": false,
-  "requireApproval": true
- },
+  "publish": {
+    "platforms": ["youtube"],
+    "postTime": "15:00",
+    "notBefore": "2026-12-04",
+    "_notBefore": "First day the agent may schedule. Each new video takes the next free day.",
+    "_postTime": "Local time (IST) the video goes public. Review against your audience activity report after 4-6 weeks.",
+    "madeForKids": false,
+    "requireApproval": true
+  },
 
- "reply": {
-  "autoPost": false,
-  "_autoPost": "false = replies are drafted into data/reply-drafts.json for you to check; true = posted automatically",
-  "guideKeyword": "AGENT",
-  "guideLink": "",
-  "voiceSample": "Friendly, short, a bit nerdy. Lowercase is fine. Never salesy. Max 2 sentences."
- },
+  "reply": {
+    "autoPost": false,
+    "_autoPost": "false = replies are drafted into data/reply-drafts.json for you to check; true = posted automatically",
+    "guideKeyword": "KATHA",
+    "guideLink": "",
+    "voiceSample": "Warm, respectful, simple Hinglish. Thank the viewer, and if they correct a fact, check the source politely instead of arguing. Never salesy, never debate religion. Max 2 sentences."
+  },
 
- "analytics": {
-  "checkAfterDays": 3,
-  "normalOverLast": 10,
-  "hitMultiple": 3,
-  "flopMultiple": 0.5
- },
+  "analytics": {
+    "checkAfterDays": 3,
+    "normalOverLast": 10,
+    "hitMultiple": 3,
+    "flopMultiple": 0.5
+  },
 
- "models": { "text": "sonnet", "video": "opus" }
+  "models": { "text": "sonnet", "video": "opus" }
 }

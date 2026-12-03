@@ -2,8 +2,10 @@
 // Each agent reads/writes the shared JSON store, so any step can be re-run on its own.
 import { readFileSync, existsSync, writeFileSync, statSync, mkdirSync, readdirSync, copyFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
 import { ask, work } from "./lib/llm.mjs";
+import { languageProblems } from "./lib/language.mjs";
 import { cfg, ROOT, DATA, hookBank, contentMap, lessons, posted, readJSON, writeJSON } from "./lib/store.mjs";
 import * as yt from "./lib/youtube.mjs";
 import * as tg from "./lib/telegram.mjs";
@@ -71,7 +73,7 @@ async function researchBrowser(s) {
       outliers: { type: "array", items: { type: "object", required: ["title", "url", "channel", "views", "channelNormal"], properties: {
         title: { type: "string", description: "exact title as shown, nothing added" }, url: { type: "string" }, channel: { type: "string" }, views: { type: "integer" },
         channelNormal: { type: "integer", description: "median views of that channel's recent Shorts" },
-        onTopic: { type: "boolean", description: "true only if the topic fits our niche (a tech/everyday-object 'why/how' explainer); false for vlogs, gadget unboxings, prayers, memes" },
+        onTopic: { type: "boolean", description: `true only if the topic fits our niche: ${cfg().niche}` },
         note: { type: "string", description: "your remarks, e.g. why it worked; never put remarks in title" } } } },
       channelsChecked: { type: "array", items: { type: "object", required: ["handle", "shortsSeen", "median"], properties: { handle: { type: "string" }, shortsSeen: { type: "integer" }, median: { type: "integer" } } } },
       discovered: { type: "array", items: { type: "object", required: ["handle", "why"], properties: { handle: { type: "string" }, why: { type: "string" } } } } } } });
@@ -137,11 +139,19 @@ export async function script(s, feedback = "") {
     : bank.length ? [...bank].sort((a, b) => (b.multiple || 0) - (a.multiple || 0))[Math.floor(Math.random() * Math.min(5, bank.length))]
     : { hook: "You do this every day. So why does nobody know how it works?", type: "Question" };
   const c = cfg().script;
-  const r = await ask(prompt("script", { channel: cfg().channel, topic: s.topic.topic, angle: s.topic.angle, twist: s.topic.twist,
+  let r, problems = [], retry = "";
+  for (let attempt = 1; attempt <= 3; attempt++) {
+  r = await ask(prompt("script", { channel: cfg().channel, topic: s.topic.topic, angle: s.topic.angle, twist: s.topic.twist,
     hook: hook.hook, hookType: hook.type, ...c, lessons: lessons.get().map((l) => "- " + l.lesson).join("\n") || "(none yet)",
-    feedback: feedback ? `\nREVISION. Here is the last draft:\n${shown(s.script.lines)}\n\nThe fact checker flagged these. Change ONLY the flagged lines, using the suggested wording or softer wording the source supports (or cut the claim). Keep every other line, the slug and the title exactly the same. Do not add new facts. The whole script must stay within ${c.maxWords} words (it is ${words(s.script.lines)} now), so make fixed lines shorter, not longer.\n${feedback}` : "" }), {
+    feedback: feedback ? `\nREVISION. Here is the last draft:\n${shown(s.script.lines)}\n\nThe fact checker flagged these. Change ONLY the flagged lines, using the suggested wording or softer wording the source supports (or cut the claim). Keep every other line, the slug and the title exactly the same. Do not add new facts. The whole script must stay within ${c.maxWords} words (it is ${words(s.script.lines)} now), so make fixed lines shorter, not longer.\n${feedback}` : "" }) + retry, {
     schema: { type: "object", required: ["slug", "title", "lines"], properties: { slug: { type: "string", description: "kebab-case, 2-3 words" },
-      title: { type: "string", description: "the question the video answers" }, lines: { type: "array", items: { type: "string" } } } } });
+      title: { type: "string", description: "the question the video answers, in Roman Hinglish" }, lines: { type: "array", items: { type: "string", description: "one spoken line in Roman Hinglish, not English" } } } } });
+  problems = languageProblems(r.lines);
+  if (!problems.length) break;
+  s.note(`script: attempt ${attempt} was not Hinglish (${problems[0].slice(0, 120)})`);
+  retry = `\nYOUR LAST DRAFT BROKE THE LANGUAGE RULE. Rewrite it in Roman Hinglish, same story:\n${shown(r.lines)}\nProblems:\n${problems.join("\n")}`;
+  }
+  if (problems.length) throw new Error("script is still not Hinglish after 3 tries: " + problems.slice(0, 3).join("; "));
   s.script = { ...r, hook: hook.hook, hookType: hook.type };
   s.note(`script: "${r.title}", ${r.lines.length} lines, ${words(r.lines)} words (hook type ${hook.type})`);
 }
@@ -161,15 +171,42 @@ export async function factcheck(s) {
     r.flags = major;
     s.note(`factcheck: ${r.flags.length} claim(s) flagged: ${r.flags.map((f) => f.problem).join(" | ").slice(0, 300)}`);
     if (round >= cfg().script.maxRewrites) throw new Error("factcheck still failing after rewrites; check data/runs/" + s.date + ".json");
-    await script(s, r.flags.map((f) => `- "${f.line}": ${f.problem} -> use: ${f.fix}`).join("\n"));
+    // Softening a claim again and again rarely converges, so the last rewrite has to get rid of it.
+    const last = round === cfg().script.maxRewrites - 1
+      ? "\nThis is the LAST rewrite. Do not just reword a flagged claim: remove it. If the story needs that line, replace it with one that makes no factual claim (a question or the viewer's reaction). Avoid absolute words (never, nowhere, no mention, sirf, kabhi nahi) unless a source above supports them. You may change the title if it makes a flagged claim."
+      : "";
+    await script(s, r.flags.map((f) => `- "${f.line}": ${f.problem} -> use: ${f.fix}`).join("\n") + last);
   }
 }
 
-// 6. STYLE: rotate the looks so the analytics agent can compare them later
-export function style(s) {
-  const st = cfg().styles, used = posted.get().slice(-st.length).map((p) => p.style);
-  s.style = st.find((x) => !used.includes(x.name)) || st[0];
-  s.note(`style: ${s.style.name}`);
+// 6. STYLE: the art director picks the look that fits this topic, hook and script
+export async function style(s) {
+  const st = cfg().styles, recent = posted.get().slice(-6).map((p) => p.style);
+  // never the same look three videos in a row
+  const [a, b] = recent.slice(-2);
+  let allowed = st.filter((x) => !(a === x.name && b === x.name));
+  if (!allowed.length) allowed = st;
+  // fallback: the look used longest ago
+  const rotate = () => [...allowed].sort((x, y) => recent.lastIndexOf(x.name) - recent.lastIndexOf(y.name))[0];
+  let pick, reason;
+  try {
+    const choices = allowed.filter((x) => x.look);
+    if (!choices.length) throw new Error('no style in config.json has a "look"');
+    const known = recent.filter((n) => st.some((x) => x.name === n));
+    const r = await ask(prompt("style", { channel: cfg().channel, topic: s.topic?.topic, angle: s.topic?.angle, twist: s.topic?.twist, why: s.topic?.why,
+      title: s.script.title, hook: s.script.lines[0], hookType: s.script.hookType, lines: shown(s.script.lines),
+      looks: choices.map((x) => `- ${x.look} (${x.name}): ${x.when}`).join("\n"), recent: known.join(", ") || "(none yet)" }), {
+      system: "You are a decisive art director for short mythology videos.",
+      schema: { type: "object", required: ["look", "reason"], properties: { look: { type: "string", enum: choices.map((x) => x.look) }, reason: { type: "string" } } } });
+    pick = choices.find((x) => x.look === r.look);
+    if (!pick) throw new Error(`unknown look "${r.look}"`);
+    reason = r.reason;
+  } catch (e) {
+    pick = rotate();
+    reason = `rotation, because the chooser failed: ${e.message.slice(0, 160)}`;
+  }
+  s.style = { name: pick.name, look: pick.look, flags: pick.flags || {}, reason };
+  s.note(`style: ${pick.name} - ${reason}`);
 }
 
 // 7. VIDEO: register the episode, then Claude Code builds it in tech-shorts exactly like e01-e40
@@ -179,24 +216,69 @@ export async function video(s) {
     const n = Math.max(...Object.keys(S).map((k) => +k.slice(1))) + 1;
     s.episode = "e" + String(n).padStart(2, "0");
   }
-  S[s.episode] = { slug: s.script.slug, title: s.script.title, lines: s.script.lines };
+  const voice = cfg().video.voice;
+  if (/^h[fm]_/.test(voice)) {
+    const problems = languageProblems(s.script.lines);
+    if (problems.length) throw new Error(`${voice} is a Hindi voice but the script is not Hinglish (remove "script" and later steps from the run's "done" list to rewrite it): ${problems[0]}`);
+  }
+  if (!/^[ab][fm]_/.test(voice) && !s.script.voice) s.script.voice = await devanagari(s.script.lines);
+  S[s.episode] = { slug: s.script.slug, title: s.script.title, lines: s.script.lines, ...(s.script.voice && { voice: s.script.voice }) };
   writeJSON(scriptsPath(), S);
-  s.note(`video: ${s.episode} added to tech-shorts/src/scripts.json, building (this takes a while)...`);
+  s.save();
+  s.note(`video: ${s.episode} added to tech-shorts/src/scripts.json, making the voice (${voice})...`);
+  // The voice is made here, not by the agent, so a TTS failure stops the run with its real error.
+  try {
+    execFileSync("node", ["scripts/make-voice.mjs", s.episode], { cwd: P(), env: { ...process.env, VOICE: voice }, stdio: "pipe", maxBuffer: 64 << 20 });
+  } catch (e) { throw new Error(`make-voice ${s.episode} failed: ${tail(e)}`); }
+  s.note(`video: voice ready, building scenes (this takes a while)...`);
   const flags = Object.keys(s.style.flags).length ? `Set these EpisodeDef flags: ${JSON.stringify(s.style.flags)}.` : "No experiment flags.";
-  await work(`Build episode ${s.episode} ("${s.script.title}") end to end, following HOW-THE-VIDEOS-ARE-MADE.txt exactly (read Part A first, and read two recent episodes such as src/ep/e39.tsx and src/ep/e40.tsx for the current style).
+  const look = s.style.look; // runs styled before the story looks existed have none and use the box world
+  const guide = look
+    ? `in the "${s.style.name}" story look. Read STORY-LOOKS.txt first, then HOW-THE-VIDEOS-ARE-MADE.txt for the rules and steps it keeps. Import from "../story" and set look: "${look}" in defineEpisode. Do not copy the pictures of older episodes, most of them use a different style.
+This look was chosen because: ${s.style.reason}`
+    : `following HOW-THE-VIDEOS-ARE-MADE.txt exactly (read Part A first, and read two recent episodes in src/ep/ for the current style).`;
+  const chapters = s.style.flags.chapters ? " Give 2-4 short Roman Hinglish chapter titles in EpisodeDef.chapters." : "";
+  await work(`Build episode ${s.episode} ("${s.script.title}") end to end ${guide}
 The script is already in src/scripts.json under ${s.episode}. Do NOT change its words.
-Steps: 1) check odd words with phonemizer; 2) node scripts/make-voice.mjs ${s.episode} (VOICE=${cfg().video.voice}); 3) add a MOODS entry for ${s.episode} in scripts/make-audio.mjs with a new seed, then node scripts/make-audio.mjs; 4) write src/ep/${s.episode}.tsx with one scene per line synced to words with at("word"), show the main prop from t=0.05, keep art above y~1380; ${flags} 5) register it in src/ep/index.ts; 6) npx tsc --noEmit must be clean; 7) node scripts/sheet.mjs ${s.episode} 36, open out/review/${s.episode}.jpg and fix any empty, overlapping, cut-off or unreadable scene, repeat until clean.
+Steps: 1) skip; 2) the voice is ALREADY made (public/voice/${s.episode}.wav, src/timing/${s.episode}.json): do not rerun make-voice; 3) add a MOODS entry for ${s.episode} in scripts/make-audio.mjs with a new seed, then node scripts/make-audio.mjs; 4) write src/ep/${s.episode}.tsx with one scene per line synced to words with at("word"), show the main ${look ? "character or prop" : "prop"} from t=0.05, keep art above ${look ? "y=1340" : "y~1380"}; ${flags}${chapters} 5) register it in src/ep/index.ts; 6) npx tsc --noEmit must be clean; 7) node scripts/sheet.mjs ${s.episode} 36, open out/review/${s.episode}.jpg and fix any empty, overlapping, cut-off or unreadable scene, repeat until clean.
+Any on-screen Text labels are in Roman Hinglish, matching the narration. This is ancient India: no dollar signs or other modern objects.
 Do not render the final MP4. Finish with one line: DONE ${s.episode}.`, { cwd: P(), tools: "Read,Edit,Write,Glob,Grep,Bash(node:*),Bash(npx tsc:*),Bash(npx remotion:*)" });
+  const missing = [`src/ep/${s.episode}.tsx`, `src/timing/${s.episode}.json`, `public/voice/${s.episode}.wav`, `public/music/${s.episode}.wav`].filter((f) => !existsSync(join(P(), f)));
+  if (missing.length) throw new Error(`video agent finished but ${s.episode} is missing: ${missing.join(", ")}`);
+  if (look) {
+    const code = readFileSync(join(P(), `src/ep/${s.episode}.tsx`), "utf8");
+    if (!new RegExp(`look:\\s*["']${look}["']`).test(code) || !/from\s+["']\.\.\/story["']/.test(code))
+      throw new Error(`video agent did not build ${s.episode} in the "${look}" look (src/ep/${s.episode}.tsx needs look: "${look}" and imports from "../story")`);
+  }
   s.note(`video: ${s.episode} built`);
+}
+
+const tail = (e) => String(e.stderr || e.stdout || e.message).trim().split("\n").filter((l) => !/^\s*[│└┌├]|^var A=/.test(l)).slice(-8).join("\n").slice(0, 1200);
+
+// Roman Hinglish lines -> Devanagari for the Hindi voice, one word per spoken word (captions stay Roman).
+async function devanagari(lines) {
+  const { parseLine } = await import(pathToFileURL(join(P(), "scripts/lib/text.mjs")).href);
+  const counts = lines.map((l) => parseLine(l).length);
+  let note = "";
+  for (let round = 0; round < 3; round++) {
+    const r = await ask(`Write each of these spoken Hinglish lines in Devanagari, for a Hindi text-to-speech voice.
+Rules: keep EXACTLY the same number of space-separated words as the line's spoken words (the count is given). A "[spoken|shown]" token counts as ONE word: write its spoken part as one word, joining with hyphens if needed (e.g. "[ek hazaar aath|1008]" -> "एक-हज़ार-आठ"). Keep hyphenated words as one word. Keep the punctuation; use । for a full stop. Write English words phonetically in Devanagari. Do not translate or add anything.${note}
+${lines.map((l, i) => `${i} (${counts[i]} words): ${l}`).join("\n")}`, { schema: { type: "object", required: ["voice"], properties: { voice: { type: "array", items: { type: "string" } } } } });
+    const bad = lines.map((_, i) => i).filter((i) => (r.voice[i] || "").trim().split(/\s+/).length !== counts[i]);
+    if (r.voice.length === lines.length && !bad.length) return r.voice;
+    note = `\nLAST TRY HAD WRONG WORD COUNTS on lines ${bad.join(", ")}. Count again.`;
+  }
+  throw new Error("could not get Devanagari voice lines with matching word counts");
 }
 
 // 8. FRAME CHECK: a second, fresh pair of eyes on the contact sheet before rendering
 export async function framecheck(s) {
   for (let round = 0; !s.frameChecked && round < cfg().video.maxFixRounds; round++) {
-    execFileSync("node", ["scripts/sheet.mjs", s.episode, "36"], { cwd: P(), stdio: "ignore" });
+    try { execFileSync("node", ["scripts/sheet.mjs", s.episode, "36"], { cwd: P(), stdio: "pipe", maxBuffer: 64 << 20 }); }
+    catch (e) { throw new Error(`sheet.mjs ${s.episode} failed: ${tail(e)}`); }
     const verdict = await work(`You are the frame checker. Open out/review/${s.episode}.jpg (a contact sheet of video ${s.episode}) and src/scripts.json (${s.episode}).
 Look for: an empty or near-empty scene, text cut off or overlapping, captions covered by art (art must stay above y~1380), a scene that does not match its line, broken or glitchy shapes, unreadable small text.
-If you find problems, fix them in src/ep/${s.episode}.tsx, run npx tsc --noEmit, and answer FIXED: <what>. If it is clean answer CLEAN.`, { cwd: P(), tools: "Read,Edit,Glob,Grep,Bash(node:*),Bash(npx tsc:*)" });
+${s.style?.look ? `This episode uses the "${s.style.name}" story look (see STORY-LOOKS.txt). Also look for: a weapon or label covering a face, people or props floating above or sunk below the ground, figures cut off at the sides, the same person looking different between scenes.\n` : ""}If you find problems, fix them in src/ep/${s.episode}.tsx, run npx tsc --noEmit, and answer FIXED: <what>. If it is clean answer CLEAN.`, { cwd: P(), tools: "Read,Edit,Glob,Grep,Bash(node:*),Bash(npx tsc:*)" });
     s.note(`framecheck round ${round + 1}: ${verdict.slice(0, 200)}`);
     if (/CLEAN/.test(verdict) && !/FIXED/.test(verdict)) break;
   }
@@ -233,7 +315,7 @@ export async function approval(s) {
   if (!cfg().publish.requireApproval) return (s.approved = true);
   if (!s.asked) {
     await tg.askApproval(s.episode, { video: s.videoFile, cover: s.coverFile,
-      text: `Today's Short is ready: ${s.meta.title}\nPosts at ${cfg().publish.postTime}. Approve?\n\nHook: ${s.script.lines[0]}\nFact check: ${s.factcheck && !s.factcheck.flags.some((f) => f.severity === "major") ? `passed (${s.factcheck.sources.length} sources)` : "see log"}` });
+      text: `Today's Short is ready: ${s.meta.title}\nLook: ${s.style.name}\nPosts at ${cfg().publish.postTime}. Approve?\n\nHook: ${s.script.lines[0]}\nFact check: ${s.factcheck && !s.factcheck.flags.some((f) => f.severity === "major") ? `passed (${s.factcheck.sources.length} sources)` : "see log"}` });
     s.asked = true; s.save();
   }
   const v = await tg.checkApproval(s.episode);

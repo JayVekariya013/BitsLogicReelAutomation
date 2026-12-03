@@ -31,7 +31,7 @@ async function pipeline(steps, id = currentRunId()) {
     } catch (e) {
       s.current = null; s.failed = step;
       s.note(`${step} FAILED: ${e.message}`);
-      await tg.notify(`Content agent stopped at "${step}": ${e.message.slice(0, 300)}`).catch(() => {});
+      await tg.notify(`Content agent stopped at "${step}": ${e.message.slice(0, 300)}`).catch(() => { });
       process.exitCode = 1;
       return s;
     }
@@ -50,8 +50,8 @@ async function applyEdit(s) {
   const note = s.editRequest;
   s.editRequest = null; s.asked = false; s.save();
   await work(`The creator asked for this change to episode ${s.episode}: "${note}".
-Apply it in src/ep/${s.episode}.tsx (and in src/scripts.json only if they asked to change words; then also rerun node scripts/make-voice.mjs ${s.episode} and node scripts/make-audio.mjs). Run npx tsc --noEmit, then node scripts/sheet.mjs ${s.episode} 36 and check out/review/${s.episode}.jpg.`,
-  { cwd: resolve(ROOT, cfg().video.project), tools: "Read,Edit,Write,Glob,Grep,Bash(node:*),Bash(npx tsc:*)" });
+${s.style?.look ? `This episode uses a story look: read STORY-LOOKS.txt and keep look: "${s.style.look}".\n` : ""}Apply it in src/ep/${s.episode}.tsx (and in src/scripts.json only if they asked to change words; then also rerun node scripts/make-voice.mjs ${s.episode} and node scripts/make-audio.mjs). Run npx tsc --noEmit, then node scripts/sheet.mjs ${s.episode} 36 and check out/review/${s.episode}.jpg.`,
+    { cwd: resolve(ROOT, cfg().video.project), tools: "Read,Edit,Write,Glob,Grep,Bash(node:*),Bash(npx tsc:*)" });
   execFileSync("node", ["scripts/render.mjs", s.episode], { cwd: resolve(ROOT, cfg().video.project), stdio: "inherit" });
   s.note("edit applied and re-rendered, asking again");
   await A.approval(s);

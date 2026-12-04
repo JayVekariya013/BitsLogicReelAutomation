@@ -61,7 +61,7 @@
 
   "publish": {
     "platforms": ["youtube"],
-    "postTime": "09:00",
+    "postTime": "12:00",
     "postDate": "2026-12-06",
     "_postDate": "Exact day (YYYY-MM-DD) the next video goes public. Change it before each run. Empty, past or invalid = next free day.",
     "_postTime": "Local time (IST) the video goes public. Review against your audience activity report after 4-6 weeks.",

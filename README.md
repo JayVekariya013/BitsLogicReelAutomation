@@ -1,6 +1,6 @@
 <div align="center">
 
-![Bitsnlogic Content Agent](assets/banner.svg)
+![Content Agent](assets/banner.svg)
 
 <br/>
 
@@ -20,7 +20,7 @@
 
 ## Overview
 
-**Bitsnlogic Content Agent** is an end-to-end, autonomous YouTube Shorts / Reel creation pipeline.
+**Content Agent** (currently running the **Karan Arjun** channel: Mahabharat, Ramayan, Puranas and Indian history in spoken Hinglish) is an end-to-end, autonomous YouTube Shorts / Reel creation pipeline.
 Every morning it finds viral outlier Shorts in your niche, extracts winning hooks, picks a proven topic, writes and fact-checks a loop script, renders and visually inspects the video via a companion `tech-shorts` engine, sends it to your phone for one-tap approval, schedules the YouTube upload, drafts/posts comment replies, and evaluates performance 3 days later to continuously improve future videos.
 
 > **Full Setup Manual:** See [`WORKFLOW_SETUP_GUIDE.pdf`](WORKFLOW_SETUP_GUIDE.pdf) or [`SETUP.md`](SETUP.md) for step-by-step instructions.
@@ -41,12 +41,12 @@ flowchart TD
     end
 
     subgraph Writing ["2. Script & Verification"]
-        S1["4. Script Agent<br/>Writes 12-16 line loop script (170-210 words)"]
+        S1["4. Script Agent<br/>Writes 12-16 line loop script (125-155 words)"]
         S2["5. Fact Check Agent<br/>Web-searches every factual claim"]
         S3{"Major flag?"}
         S1 --> S2 --> S3
-        S3 -- "Yes (up to 2 rewrites)" --> S1
-        S3 -- "No / Passed" --> ST["6. Style Agent<br/>Rotates box-world / neon / chapters"]
+        S3 -- "Yes (up to 3 rewrites)" --> S1
+        S3 -- "No / Passed" --> ST["6. Style Agent<br/>Picks papercut / puppet / pattachitra"]
     end
 
     R3 --> S1
@@ -64,7 +64,7 @@ flowchart TD
         A1["10. Approval Agent<br/>Sends video/cover to Telegram<br/>(or local data/approvals/)"]
         A2{"Creator Decision"}
         A3["Apply Edit & Re-render MP4"]
-        P1["11. Publish Agent<br/>Uploads & schedules on YouTube<br/>at configured postTime"]
+        P1["11. Publish Agent<br/>Uploads & schedules on YouTube<br/>at publish.postDate / postTime"]
         A1 --> A2
         A2 -- "Edit requested" --> A3 --> A1
         A2 -- "Approved (ok)" --> P1
@@ -94,17 +94,30 @@ flowchart TD
 | 1 | **Research** | Opens YouTube in Chrome via Playwright MCP (or uses `YT_API_KEY`) to find Shorts outliers (`views >= 3x` channel normal) and discover new channels. | Chrome (or `YT_API_KEY`) |
 | 2 | **Hooks** | Breaks down how each outlier opens and saves reusable hooks to `data/hook-bank.json`. | Claude Code CLI |
 | 3 | **Strategy** | Inspects `data/content-map.json`, `data/lessons.json`, and outliers to pick today's topic. | Claude Code CLI |
-| 4 | **Script** | Writes a 12–16 line loop script (170–210 words) around a proven hook. | Claude Code CLI |
-| 5 | **Fact Check** | Web-searches every claim; major issues send the script back for up to 2 rewrites. | Claude Code CLI |
-| 6 | **Style** | Rotates `box-world`, `box-world neon`, and `box-world chapters` for A/B analytics. | `config.json` |
-| 7 | **Video** | Invokes Claude Code in `../tech-shorts` to generate voice, music, scenes, and a contact sheet. | `../tech-shorts` |
+| 4 | **Script** | Writes a 12–16 line loop script (125–155 words) in Hinglish around a proven hook. | Claude Code CLI |
+| 5 | **Fact Check** | Web-searches every claim; major issues send the script back for up to 3 rewrites. | Claude Code CLI |
+| 6 | **Style** | Picks the story look (papercut, puppet or pattachitra) that fits the topic; never the same one three times running. | `config.json` |
+| 7 | **Video** | Invokes Claude Code in `../tech-shorts` to build scenes, music and a contact sheet (the Hinglish voice is generated first, by the pipeline itself). | `../tech-shorts` |
 | 8 | **Frame Check** | Uses a fresh Claude session to inspect the contact sheet, repair broken scenes, and render the MP4. | `../tech-shorts` |
 | 9 | **Cover & Caption** | Creates the title, description, tags, pinned comment, and extracts a cover image. | Claude Code CLI |
 | 10 | **Approval** | Sends the video/cover to Telegram with **Approve / Edit** buttons (falls back to `data/approvals/<ep>.txt`). | Telegram (optional) |
-| 11 | **Publish** | Uploads the Short to YouTube scheduled for `publish.postTime`. | YouTube OAuth |
+| 11 | **Publish** | Uploads the Short to YouTube scheduled for `publish.postDate` at `publish.postTime` (see Publishing schedule below). | YouTube OAuth |
 | 12 | **Reply** | Drafts (or auto-posts) comment replies in your voice; keyword comments receive your `guideLink`. | YouTube OAuth |
 | 13 | **Analytics** | Evaluates views, likes, shares, and subs gained 3 days after posting vs. your channel average. | YouTube OAuth |
 | 14 | **Lesson / Remix** | Hits (`>= 3x`) generate 3 remix hooks; flops (`<= 0.5x`) write a rule to `data/lessons.json` for future runs. | Claude Code CLI |
+
+---
+
+## Platform notes
+
+The scheduler and the browser-opening commands were written for Windows. On Linux/macOS:
+
+- `schedule` does not work. Add these with `crontab -e` (use full paths, and make sure `claude` is on cron's `PATH`):
+  ```cron
+  0 6 * * *    cd /path/to/BitsLogicReelAutomation && node agent.mjs run  >> data/agent.log 2>&1
+  */30 * * * * cd /path/to/BitsLogicReelAutomation && node agent.mjs tick >> data/agent.log 2>&1
+  ```
+- `login` and `dashboard` do not open a browser by themselves: open the printed URL.
 
 ---
 
@@ -121,7 +134,7 @@ flowchart TD
 git clone https://github.com/Amanshakya-code/BitsLogicReelAutomation.git
 cd BitsLogicReelAutomation
 npm install
-copy .env.example .env
+cp .env.example .env      # Windows: copy .env.example .env
 ```
 
 Edit `.env` with your optional credentials (never commit `.env` or `data/`):
@@ -143,11 +156,12 @@ Edit `.env` with your optional credentials (never commit `.env` or `data/`):
 | `node agent.mjs dashboard` | Launch the live node-graph dashboard at `http://127.0.0.1:4777` |
 | `node agent.mjs status` | Check connected keys, OAuth/Telegram status, and last run log |
 | `node agent.mjs plan` | Run `research` → `style` only (no video render; fast & cheap test) |
-| `node agent.mjs run` | Run the full pipeline (automatically resumes if interrupted) |
+| `node agent.mjs run` | Run the full pipeline (resumes today's latest run if interrupted) |
+| `node agent.mjs run --new` | Start another video on the same day |
 | `node agent.mjs step <name>` | Re-run a single stage (`research`, `script`, `video`, `framecheck`, `cover`, `publish`, etc.) |
 | `node agent.mjs approve <eNN>` | Approve an episode locally without Telegram |
 | `node agent.mjs tick` | Publish approved videos, process replies, and run 3-day analytics |
-| `node agent.mjs schedule` | Register Windows Task Scheduler jobs (`06:00` daily run + 30-min `tick`) |
+| `node agent.mjs schedule` | **Windows only:** register Task Scheduler jobs (`06:00` daily run + 30-min `tick`) |
 
 ---
 
@@ -165,6 +179,7 @@ Edit `.env` with your optional credentials (never commit `.env` or `data/`):
 ├── lib/
 │   ├── dashboard.html         # Live node-graph UI
 │   ├── dashboard.mjs          # Local dashboard HTTP server (port 4777)
+│   ├── language.mjs           # Checks that scripts are Roman Hinglish
 │   ├── llm.mjs                # Headless Claude Code CLI wrapper
 │   ├── store.mjs              # JSON state store (data/runs, hook-bank, lessons, etc.)
 │   ├── telegram.mjs           # Telegram Bot approval & edit handler
@@ -178,8 +193,17 @@ Edit `.env` with your optional credentials (never commit `.env` or `data/`):
     ├── reply.md
     ├── research.md
     ├── script.md
-    └── strategy.md
+    ├── strategy.md
+    └── style.md
 ```
+
+---
+
+## Publishing schedule
+
+- If `publish.postDate` is set and at least 30 minutes ahead, the video goes public on exactly that date at `publish.postTime`. **Every run uses the same date until you change it**, so update it before each run.
+- If it is empty, past or invalid, the video takes the next day that has nothing scheduled.
+- Uploads use YouTube category `publish.categoryId` (default `27`, Education).
 
 ---
 
@@ -187,5 +211,5 @@ Edit `.env` with your optional credentials (never commit `.env` or `data/`):
 
 - **Unverified Google Cloud Projects:** YouTube API uploads from an unverified project are locked to **Private** until you pass Google's free [YouTube API Audit](https://support.google.com/youtube/contact/yt_api_form). Until then, flip uploaded videos to Public/Scheduled manually in YouTube Studio.
 - **Platforms:** YouTube Shorts is supported; Instagram Reels and TikTok publishing are not yet implemented.
-- **No YouTube DMs:** Keyword triggers (e.g., `AGENT`) reply publicly with your configured `guideLink`.
+- **No YouTube DMs:** Keyword triggers (`reply.guideKeyword`, currently `KATHA`) reply publicly with your configured `guideLink`.
 - **Reply Safety:** `reply.autoPost` defaults to `false` (replies are drafted to `data/reply-drafts.json`).

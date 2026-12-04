@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Bitsnlogic content agent. Usage:
+// Content agent. Usage:
 //   node agent.mjs run              daily pipeline (6 AM task): research -> ... -> asks you to approve
 //   node agent.mjs tick             every 30 min: approval -> publish, replies, analytics
 //   node agent.mjs step <name>      run one agent on today's run (research hooks strategy script factcheck style video framecheck cover approval publish)

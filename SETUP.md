@@ -1,7 +1,7 @@
-# Bitsnlogic Content Agent
+# Content Agent
 
-This is the Instagram content agent from the reel, rebuilt for your YouTube Shorts channel.
-It runs every morning by itself. It finds outliers, writes and fact-checks a script, builds
+This is the content agent for your YouTube Shorts channel (currently **Karan Arjun**: Indian mythology and history in Hinglish).
+Once scheduled, it runs every morning by itself. It finds outliers, writes and fact-checks a script, builds
 the video with your tech-shorts engine, checks the frames, writes the title, and asks you on
 your phone. When you approve, it schedules the upload. It also replies to comments, and three
 days later it judges the video and learns from it.
@@ -13,14 +13,14 @@ days later it judges the video and learns from it.
 | 1 | Research | Claude opens YouTube in its own Chrome window, reads the Shorts tabs and searches off the screen, and keeps the outliers (views ≥ 3× that channel's normal). It also discovers new channels to watch. Screenshots show up on the dashboard | nothing (Chrome) |
 | 2 | Hook | Works out how each outlier starts and saves a reusable hook to `data/hook-bank.json` | – |
 | 3 | Strategy | Looks at the content map, lessons and outliers, then picks today's topic (proven but not made yet) | – |
-| 4 | Script | Writes a 12-16 line loop script around a hook that already won, following your production guide | – |
-| 5 | Fact check | Web-searches every claim. A major flag sends the script back for a rewrite (up to 2 times) | – |
-| 6 | Style | Rotates box-world, neon and chapters so the analytics can compare looks | – |
-| 7 | Video | Claude Code builds `eNN` in tech-shorts: voice, music, scenes, contact sheet | – |
+| 4 | Script | Writes a 12-16 line Hinglish loop script (125-155 words) around a hook that already won | – |
+| 5 | Fact check | Web-searches every claim. A major flag sends the script back for a rewrite (up to 3 times) | – |
+| 6 | Style | Picks the story look (papercut, puppet or pattachitra) that fits the topic | – |
+| 7 | Video | Makes the Hindi voice, then Claude Code builds `eNN` in tech-shorts: music, scenes, contact sheet | `tech-shorts/.venv-tts` |
 | 8 | Frame check | A fresh Claude looks at the contact sheet, fixes broken scenes, then renders the MP4 | – |
 | 9 | Cover + caption | Title, description, tags, pinned comment, and a cover still taken from the best line | – |
 | 10 | Approval | Sends you the video on Telegram with Approve / Edit. If you reply with an edit, it applies the edit and re-renders | Telegram (optional) |
-| 11 | Publish | Uploads to YouTube scheduled for `postTime`. YouTube makes it public at that time | YouTube login |
+| 11 | Publish | Uploads to YouTube scheduled for `postDate` at `postTime`; if `postDate` is empty or past, the next free day. Change `postDate` before each run | YouTube login |
 | 12 | Reply | Drafts (or posts) replies in your voice. A comment with the keyword gets the guide link | YouTube login |
 | 13 | Analytics | Checks each video after 3 days: views, shares, likes, subs gained, compared with your normal | YouTube login |
 | 14 | Lesson / Remix | A hit gets 3 new hooks and is queued for a remake. A flop gets one lesson in `data/lessons.json`, which every later script must obey | – |
@@ -33,12 +33,12 @@ days later it judges the video and learns from it.
    - Credentials → **API key**, which goes into `.env` as `YT_API_KEY`
    - OAuth consent screen: External, add yourself as a **test user**
    - Credentials → **OAuth client ID → Desktop app**, which gives `YT_CLIENT_ID` and `YT_CLIENT_SECRET`
-   - then run `node agent.mjs login` and sign in with the Bitsnlogic account
+   - then run `node agent.mjs login` and sign in with your channel's account
 3. **Telegram (optional)**: message @BotFather, send `/newbot`, and put the token in `.env`.
    Send your bot any message, then run `node agent.mjs telegram-id` and put the ID in `.env`.
    Without Telegram, approve with `node agent.mjs approve e41`.
 4. **Niche channels (optional)**: `config.json` → `research.channels` for channels it should always check, and `research.searches` for what it searches. Channels it discovers go into `data/discovered-channels.json`. Set `"keep": false` on one to drop it. Set `research.showBrowser: true` to watch it browse.
-5. **Schedule**: `node agent.mjs schedule` adds two Windows tasks: the daily run at 06:00 and a tick every 30 minutes. The PC has to be on (or asleep with wake timers allowed).
+5. **Schedule**: on Windows, `node agent.mjs schedule` adds two tasks: the daily run at 06:00 and a tick every 30 minutes. On Linux/macOS use `crontab -e` instead (see README, Platform notes). The PC has to be on.
 
 ## Commands
 

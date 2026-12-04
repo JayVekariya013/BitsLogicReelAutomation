@@ -14,14 +14,14 @@ Rules (from our production guide):
 - {{minWords}}-{{maxWords}} words total, 12-16 lines, one line = one animated scene (~{{targetSeconds}} s).
 - Line 0 = HOOK, 4-5 seconds: an impossible or personal claim, then a question.
 - Lines 1-2 put the viewer inside the problem with a physical picture.
-- Lines 3-8: the mechanism, one tiny visual step per line.
+- Lines 3-8: the story, one tiny visual step per line.
 - Around line 9: the TWIST ("Par yahan sab galat samajhte hain.").
 - Then proof / consequence.
 - Last line is a half sentence that runs straight back into line 0 so the video loops.
 - Simple spoken words, talk to "tum", concrete numbers, sound words ("Dhadaam!" "Whoosh!").
 - Never claim more than a source says. Name the source: "Mahabharat ke mutabik", "lok katha kehti hai".
 - Markup: [spoken|SHOWN] when a word is said differently than shown: [ek hazaar aath|1008], [das|10].
-- No brand logos; brand names only as words.
+- Ancient India only: no modern objects, brands or logos.
 
 Lessons from our own data (obey these):
 {{lessons}}

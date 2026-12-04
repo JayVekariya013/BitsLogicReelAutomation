@@ -1,4 +1,4 @@
-// The 12 agents from the reel, adapted to Bitsnlogic (YouTube Shorts, code-drawn "box world" videos).
+// The agents of the content pipeline (YouTube Shorts, code-drawn Indian story videos).
 // Each agent reads/writes the shared JSON store, so any step can be re-run on its own.
 import { readFileSync, existsSync, writeFileSync, statSync, mkdirSync, readdirSync, copyFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -137,7 +137,7 @@ export async function script(s, feedback = "") {
   const bank = hookBank.get();
   const hook = feedback && s.script ? { hook: s.script.hook, type: s.script.hookType }
     : bank.length ? [...bank].sort((a, b) => (b.multiple || 0) - (a.multiple || 0))[Math.floor(Math.random() * Math.min(5, bank.length))]
-    : { hook: "You do this every day. So why does nobody know how it works?", type: "Question" };
+    : { hook: "Yeh kahani sabne suni hai. Par asli granth mein kya likha hai?", type: "Question" };
   const c = cfg().script;
   let r, problems = [], retry = "";
   for (let attempt = 1; attempt <= 3; attempt++) {
@@ -315,7 +315,7 @@ export async function approval(s) {
   if (!cfg().publish.requireApproval) return (s.approved = true);
   if (!s.asked) {
     await tg.askApproval(s.episode, { video: s.videoFile, cover: s.coverFile,
-      text: `Today's Short is ready: ${s.meta.title}\nLook: ${s.style.name}\nPosts at ${cfg().publish.postTime}. Approve?\n\nHook: ${s.script.lines[0]}\nFact check: ${s.factcheck && !s.factcheck.flags.some((f) => f.severity === "major") ? `passed (${s.factcheck.sources.length} sources)` : "see log"}` });
+      text: `Today's Short is ready: ${s.meta.title}\nLook: ${s.style.name}\nPosts on ${new Date(nextPostTime()).toLocaleString()}. Approve?\n\nHook: ${s.script.lines[0]}\nFact check: ${s.factcheck && !s.factcheck.flags.some((f) => f.severity === "major") ? `passed (${s.factcheck.sources.length} sources)` : "see log"}` });
     s.asked = true; s.save();
   }
   const v = await tg.checkApproval(s.episode);
@@ -325,13 +325,18 @@ export async function approval(s) {
 }
 
 // 11. PUBLISH: scheduled upload at postTime (YouTube publishes it for us, no 7pm job needed)
-// One video per day: the first free day after the last scheduled one, never before publish.notBefore.
+// publish.postDate set and at least 30 minutes ahead: exactly that date at postTime.
+// Otherwise (empty, past or invalid): one video per day, on the first free day.
 export function nextPostTime() {
   const [h, m] = cfg().publish.postTime.split(":").map(Number), d = new Date();
   d.setHours(h, m, 0, 0);
+  const date = cfg().publish.postDate;
+  if (date) {
+    const x = new Date(`${date}T${cfg().publish.postTime.padStart(5, "0")}:00`);
+    if (x - Date.now() >= 30 * 60000) return x.toISOString();
+    console.log(`  publish: postDate ${date} ${cfg().publish.postTime} is invalid or too soon, using the next free day`);
+  }
   if (d - Date.now() < 30 * 60000) d.setDate(d.getDate() + 1);
-  const nb = cfg().publish.notBefore;
-  if (nb) { const x = new Date(nb + "T00:00:00"); x.setHours(h, m, 0, 0); if (x > d) d.setTime(x); }
   const taken = new Set(posted.get().map((p) => new Date(p.postAt).toDateString()));
   while (taken.has(d.toDateString())) d.setDate(d.getDate() + 1);
   return d.toISOString();
@@ -347,7 +352,7 @@ export async function publish(s) {
     s.manualUpload = join(q, base + ".mp4");
     s.note(`publish: no YouTube login, so upload by hand: ${s.manualUpload} (title, description and tags in ${base}.txt). Schedule for ${new Date(at).toLocaleString()}`);
   } else if (cfg().publish.platforms.includes("youtube")) {
-    const id = await yt.upload(s.videoFile, { title: s.meta.title, description: s.meta.description, tags: s.meta.tags, publishAt: at, madeForKids: cfg().publish.madeForKids });
+    const id = await yt.upload(s.videoFile, { title: s.meta.title, description: s.meta.description, tags: s.meta.tags, publishAt: at, madeForKids: cfg().publish.madeForKids, categoryId: cfg().publish.categoryId });
     if (s.coverFile && existsSync(s.coverFile)) await yt.setThumbnail(id, s.coverFile).catch(() => {});
     s.youtubeId = id;
     s.note(`publish: youtube.com/shorts/${id} scheduled for ${new Date(at).toLocaleString()}`);
@@ -385,7 +390,7 @@ export async function replies() {
 // 13 + 14. ANALYTICS after N days -> hit: 3 new hooks to remake it / flop: one lesson -> content map
 export async function analytics() {
   const a = cfg().analytics, list = posted.get(), login = yt.hasOAuth();
-  const due = list.filter((p) => !p.checked && Date.now() - new Date(p.postAt) > a.checkAfterDays * 864e5);
+  const due = list.filter((p) => !p.checked && !p.retired && Date.now() - new Date(p.postAt) > a.checkAfterDays * 864e5);
   if (!due.length) return console.log("  analytics: nothing due");
   // With login: YouTube Analytics API. Without: public view counts the research agent read off our Shorts tab today.
   const pub = readJSON(channelStatsPath(), null);
@@ -427,15 +432,11 @@ export async function analytics() {
   posted.set(list);
 }
 
-// Seed the content map from what is already made + the proven topics noted earlier.
+// Seed the content map from the episodes already made ("retired" ones are from an older channel niche).
 export function seed() {
   const map = contentMap.get();
   const S = readJSON(scriptsPath(), {});
-  for (const [ep, v] of Object.entries(S)) if (!map.some((m) => m.episode === ep)) map.push({ topic: v.title, status: "made", episode: ep });
-  const proven = [["How touchscreens know where you touched", "14M views"], ["How barcodes actually work", "10M"], ["The year 2038 problem", "8.3M"],
-    ["Undersea internet cables", "8.3M"], ["How vending machines check coins", "20M"], ["The illegal prime number", "11M"], ["What a USB killer does", "27M"],
-    ["How 3D glasses work", "15M"], ["Hidden iPhone features", "34M"]];
-  for (const [t, p] of proven) if (!map.some((m) => m.topic === t)) map.push({ topic: t, status: "proven", proof: p + " views on a Short" });
+  for (const [ep, v] of Object.entries(S)) if (!v.retired && !map.some((m) => m.episode === ep)) map.push({ topic: v.title, status: "made", episode: ep });
   contentMap.set(map);
   console.log(`content map: ${map.length} topics (${map.filter((m) => m.status === "made").length} made, ${map.filter((m) => m.status === "proven").length} proven)`);
 }

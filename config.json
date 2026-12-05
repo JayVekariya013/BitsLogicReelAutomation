@@ -61,7 +61,7 @@
 
   "publish": {
     "platforms": ["youtube"],
-    "postTime": "12:00",
+    "postTime": "15:00",
     "postDate": "2026-12-06",
     "_postDate": "Exact day (YYYY-MM-DD) the next video goes public. Change it before each run. Empty, past or invalid = next free day.",
     "_postTime": "Local time (IST) the video goes public. Review against your audience activity report after 4-6 weeks.",
@@ -72,7 +72,7 @@
   },
 
   "reply": {
-    "autoPost": false,
+    "autoPost": true,
     "_autoPost": "false = replies are drafted into data/reply-drafts.json for you to check; true = posted automatically",
     "guideKeyword": "KATHA",
     "guideLink": "",
